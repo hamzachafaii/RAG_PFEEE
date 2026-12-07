@@ -41,7 +41,15 @@ class PgVectorIndex:
         Keeping the ``ids/documents/metadatas/distances`` shape means callers
         such as ``POST /chat`` do not need to know which store is used.
         """
-        query_vector = _vector_literal(self.embeddings.encode([query])[0])
+        # Instruction-aware providers (Qwen3-Embedding) prefix queries but not
+        # documents; others expose only ``encode``.
+        encode_query = getattr(self.embeddings, "encode_query", None)
+        vectors = (
+            encode_query([query])
+            if callable(encode_query)
+            else self.embeddings.encode([query])
+        )
+        query_vector = _vector_literal(vectors[0])
         with connection(self.cfg) as conn:
             rows = conn.execute(
                 """
@@ -122,15 +130,22 @@ class PgVectorIndex:
         if len(chunks) != len(ids):
             raise ValueError("chunks and ids must have the same length")
 
-        vectors = self.embeddings.encode([chunk.page_content for chunk in chunks])
+        # PostgreSQL text cannot store NUL bytes; strip them defensively in
+        # case a caller bypassed ``graph.clean_text``.
+        contents = [
+            (chunk.page_content or "").replace("\x00", " ") for chunk in chunks
+        ]
+        vectors = self.embeddings.encode(contents)
         rows = []
-        for chunk, chunk_id, vector in zip(chunks, ids, vectors):
+        for chunk, chunk_id, vector, content in zip(
+            chunks, ids, vectors, contents
+        ):
             rows.append(
                 (
                     chunk_id,
                     int(document_id),
                     int((chunk.metadata or {}).get("page") or 0),
-                    chunk.page_content,
+                    content,
                     sha256,
                     _vector_literal(vector),
                 )

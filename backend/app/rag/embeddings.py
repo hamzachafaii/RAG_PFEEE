@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import time
 from typing import Protocol, runtime_checkable
 
 from ..config import Settings, settings
@@ -130,11 +131,98 @@ class SentenceTransformerEmbeddings:
         return [[float(value) for value in row] for row in vectors]
 
 
+class OpenRouterEmbeddings:
+    """Embeddings served by an OpenAI-compatible API (OpenRouter).
+
+    Qwen3-Embedding is instruction-aware: queries are prefixed with a short
+    task instruction while documents are embedded as-is. ``dimensions`` uses
+    the model's MRL truncation, which keeps vectors indexable by pgvector
+    (HNSW supports up to 2,000 dimensions for ``vector``).
+    """
+
+    def __init__(self, cfg: Settings = settings) -> None:
+        from openai import OpenAI
+
+        from .llm import _system_trust_http_client
+
+        if not cfg.embedding_api_key:
+            raise RuntimeError(
+                "No API key configured for OpenRouter embeddings; set "
+                "EMBEDDING_API_KEY or OPENROUTER_API_KEY."
+            )
+        self.name = cfg.embedding_model
+        self._model = cfg.embedding_model
+        self._dimensions = int(cfg.embedding_dimensions or 0)
+        self._batch_size = max(1, int(cfg.embedding_batch_size or 32))
+        self._client = OpenAI(
+            api_key=cfg.embedding_api_key,
+            base_url=cfg.embedding_base_url,
+            http_client=_system_trust_http_client(),
+        )
+
+    @staticmethod
+    def _query_text(text: str) -> str:
+        return (
+            "Instruct: Retrieve the passages that answer the query.\n"
+            f"Query: {text}"
+        )
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self._batch_size):
+            batch = texts[start : start + self._batch_size]
+            kwargs = {"model": self._model, "input": batch}
+            if self._dimensions:
+                kwargs["dimensions"] = self._dimensions
+
+            last_error: Exception | None = None
+            for attempt in range(3):
+                try:
+                    response = self._client.embeddings.create(**kwargs)
+                    break
+                except Exception as exc:  # pragma: no cover - network dependent
+                    last_error = exc
+                    if attempt == 2:
+                        raise RuntimeError(
+                            f"Embedding request failed: {exc}"
+                        ) from exc
+                    time.sleep(2**attempt)
+            else:  # pragma: no cover - defensive
+                raise RuntimeError(f"Embedding request failed: {last_error}")
+
+            items = sorted(response.data, key=lambda item: item.index)
+            for item in items:
+                vector = [float(value) for value in item.embedding]
+                if self._dimensions and len(vector) != self._dimensions:
+                    raise RuntimeError(
+                        "Embedding dimension mismatch: expected "
+                        f"{self._dimensions}, got {len(vector)}"
+                    )
+                vectors.append(vector)
+        return vectors
+
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        """Embed documents (no instruction prefix)."""
+        texts = list(texts)
+        if not texts:
+            return []
+        return self._embed(texts)
+
+    def encode_query(self, texts: list[str]) -> list[list[float]]:
+        """Embed search queries with Qwen's retrieval instruction prefix."""
+        texts = list(texts)
+        if not texts:
+            return []
+        return self._embed([self._query_text(text) for text in texts])
+
+
 def get_embeddings(cfg: Settings = settings) -> EmbeddingProvider:
     """Build the provider selected by ``cfg.embedding_provider``."""
     provider = (cfg.embedding_provider or "").strip().lower()
     if provider in {"fake", "hash", "hashing", "test"}:
         return FakeEmbeddings()
+    if provider in {"openrouter", "qwen"}:
+        return OpenRouterEmbeddings(cfg)
     return SentenceTransformerEmbeddings(
         model_name=cfg.embedding_model,
         device=cfg.embedding_device,

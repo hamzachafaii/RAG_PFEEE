@@ -127,7 +127,7 @@ def resolve_document_pdf(document: dict, cfg: Settings = settings) -> Path:
 
 
 def clean_required(value: Optional[str], label: str) -> str:
-    cleaned = (value or "").strip()
+    cleaned = (value or "").strip().replace("\x00", " ")
     if not cleaned:
         raise HTTPException(status_code=422, detail=f"{label} est obligatoire.")
     return cleaned

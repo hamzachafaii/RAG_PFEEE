@@ -3,11 +3,13 @@
 The real pgvector store is exercised by ``tests/test_pgvector_store.py``.
 """
 
+from pathlib import Path
+
 import fitz  # PyMuPDF, used only to build test PDFs
 from PIL import Image, ImageDraw, ImageFont
 from langchain_core.runnables import RunnableLambda
 
-from app.rag.graph import build_graph
+from app.rag.graph import build_graph, clean_text
 
 FAKE_META = {
     "title": "Detection de defauts",
@@ -89,10 +91,13 @@ def make_scanned_pdf(path):
         font = ImageFont.load_default()
     d.text((60, 100), "Rapport de PFE ENSAM Meknes", fill="black", font=font)
     d.text((60, 200), "Detection de defauts par vision", fill="black", font=font)
-    img.save("/tmp/scan.png")
+    # Keep the intermediate image next to the test PDF (tmp_path), not /tmp,
+    # which does not exist on Windows.
+    scan_png = str(Path(path).with_suffix(".png"))
+    img.save(scan_png)
     doc = fitz.open()
     page = doc.new_page(width=620, height=350)
-    page.insert_image(page.rect, filename="/tmp/scan.png")
+    page.insert_image(page.rect, filename=scan_png)
     doc.save(path)
 
 
@@ -179,6 +184,12 @@ def test_scanned_pdf_goes_through_real_ocr(tmp_path):
     assert "load_ocr" in visited
     text = " ".join(row["content"] for row in store.for_document(3)).lower()
     assert "pfe" in text or "rapport" in text
+
+
+def test_clean_text_removes_nul_bytes():
+    assert clean_text("a\x00b\x00") == "a b "
+    assert clean_text(None) == ""
+    assert clean_text("plain text") == "plain text"
 
 
 def test_graph_diagram():

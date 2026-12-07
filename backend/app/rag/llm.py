@@ -21,6 +21,32 @@ class LLMProvider(Protocol):
         ...
 
 
+def _system_trust_http_client(timeout: float = 120.0):
+    """Return an HTTP client that trusts the operating system certificate store.
+
+    ``httpcore`` prefers ``SSL_CERT_FILE`` when it is set, which breaks on
+    machines where TLS is intercepted (antivirus web shield, corporate proxy):
+    the intercepting root lives in the OS store, not in that CA bundle. The
+    context built here uses the OS store, so both plain and intercepted
+    connections verify. Returns ``None`` when the OpenAI SDK's HTTP library
+    cannot be found.
+    """
+    import ssl
+    import sys
+
+    import openai  # noqa: F401  (ensures the SDK's httpx module is imported)
+
+    httpx_module = sys.modules.get("httpx2") or sys.modules.get("httpx")
+    if httpx_module is None:
+        return None
+    try:
+        context = ssl.create_default_context()
+        return httpx_module.Client(verify=context, timeout=timeout)
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning("Could not build an OS-trust HTTP client: %s", exc)
+        return None
+
+
 class FakeLLM:
     """Deterministic provider used by tests and as an offline fallback."""
 
@@ -30,17 +56,25 @@ class FakeLLM:
         return "Fake LLM answer based on the retrieved context. Sources: [1]."
 
 
-class DeepSeekLLM:
-    """OpenAI-compatible DeepSeek client."""
-
-    name = "deepseek"
+class OpenAICompatibleLLM:
+    """OpenAI-compatible chat client (DeepSeek, OpenRouter, ...)."""
 
     def __init__(self, cfg: Settings) -> None:
         from openai import OpenAI
 
+        self.name = cfg.llm_provider
+        headers = None
+        if cfg.llm_provider == "openrouter":
+            # Optional attribution headers recommended by OpenRouter.
+            headers = {
+                "HTTP-Referer": "http://localhost:8000",
+                "X-Title": "University RAG",
+            }
         self._client = OpenAI(
             api_key=cfg.llm_api_key,
             base_url=cfg.llm_base_url,
+            default_headers=headers,
+            http_client=_system_trust_http_client(),
         )
         self._model = cfg.llm_model
 
@@ -92,11 +126,11 @@ class DeepSeekLLM:
 
 def get_llm(cfg: Settings = settings) -> LLMProvider:
     provider = cfg.llm_provider.lower()
-    if provider == "deepseek" and cfg.llm_api_key:
+    if provider in {"deepseek", "openrouter"} and cfg.llm_api_key:
         try:
-            return DeepSeekLLM(cfg)
+            return OpenAICompatibleLLM(cfg)
         except Exception as exc:  # pragma: no cover - optional dependency
-            logger.warning("DeepSeek provider unavailable: %s", exc)
+            logger.warning("%s provider unavailable: %s", provider, exc)
     if provider != "fake":
         logger.warning("Using FakeLLM (provider=%s)", provider)
     return FakeLLM()
@@ -105,22 +139,29 @@ def get_llm(cfg: Settings = settings) -> LLMProvider:
 def get_langchain_chat_model(cfg: Settings = settings):
     """Return the configured LLM as a LangChain chat model.
 
-    Used by the ingestion graph for structured metadata extraction. DeepSeek
-    exposes an OpenAI-compatible endpoint, so ``ChatOpenAI`` is enough.
+    Used by the ingestion graph for structured metadata extraction. Both
+    DeepSeek and OpenRouter expose OpenAI-compatible endpoints, so
+    ``ChatOpenAI`` is enough.
     """
     if not cfg.llm_api_key:
         raise RuntimeError(
-            "No LLM API key configured; set DEEPSEEK_API_KEY or LLM_API_KEY."
+            "No LLM API key configured; set OPENROUTER_API_KEY, "
+            "DEEPSEEK_API_KEY or LLM_API_KEY."
         )
     from langchain_openai import ChatOpenAI
 
-    return ChatOpenAI(
-        model=cfg.llm_model,
-        api_key=cfg.llm_api_key,
-        base_url=cfg.llm_base_url,
-        temperature=0.0,
-        max_retries=2,
-    )
+    kwargs = {
+        "model": cfg.llm_model,
+        "api_key": cfg.llm_api_key,
+        "base_url": cfg.llm_base_url,
+        "temperature": 0.0,
+        "max_retries": 2,
+    }
+    http_client = _system_trust_http_client()
+    if http_client is not None:
+        kwargs["http_client"] = http_client
+
+    return ChatOpenAI(**kwargs)
 
 
 _chat_llm: Optional[LLMProvider] = None

@@ -148,7 +148,7 @@ def chat(
         if owned is None:
             raise HTTPException(status_code=404, detail="Discussion introuvable.")
 
-    top_k = max(1, min(int(payload.top_k or 3), 10))
+    top_k = max(1, min(int(payload.top_k or 6), 10))
     started = time.perf_counter()
     try:
         result = get_retrieval_index().query_chunks(message, n_results=top_k)

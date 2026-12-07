@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +31,67 @@ def _origins(name: str, default: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
+_PEM_CERT_RE = re.compile(
+    r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", re.DOTALL
+)
+
+
+def _windows_ca_bundle(data_dir: Path) -> Path | None:
+    """Merge certifi, any existing CA bundle and the Windows store.
+
+    On machines where TLS is intercepted (antivirus web shield, corporate
+    proxy), the intercepting root is trusted by the OS store but absent from
+    certifi, so ``requests`` / huggingface downloads fail certificate
+    verification. The merged bundle makes both work. Windows only; returns
+    ``None`` elsewhere. Delete ``data/ca-bundle.pem`` to force a rebuild.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import ssl
+
+        import certifi
+    except Exception:  # pragma: no cover - dependency/env dependent
+        return None
+
+    target = data_dir / "ca-bundle.pem"
+    if target.exists() and target.stat().st_size > 0:
+        return target
+
+    try:
+        sources = [
+            Path(certifi.where()).read_text(encoding="utf-8", errors="ignore")
+        ]
+        # Keep whatever the environment already trusts (e.g. conda's bundle).
+        existing = os.environ.get("SSL_CERT_FILE")
+        if existing and Path(existing).is_file():
+            sources.append(
+                Path(existing).read_text(encoding="utf-8", errors="ignore")
+            )
+        for store in ("ROOT", "CA"):
+            try:
+                certificates = ssl.enum_certificates(store)
+            except Exception:  # pragma: no cover - store may be unavailable
+                continue
+            for der, encoding, _trust in certificates:
+                if encoding == "x509_asn":
+                    sources.append(ssl.DER_cert_to_PEM_cert(der))
+
+        seen: set[str] = set()
+        blocks: list[str] = []
+        for source in sources:
+            for block in _PEM_CERT_RE.findall(source):
+                if block not in seen:
+                    seen.add(block)
+                    blocks.append(block)
+
+        data_dir.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(blocks) + "\n", encoding="ascii", errors="ignore")
+        return target
+    except Exception:  # pragma: no cover - defensive
+        return None
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
@@ -45,6 +107,9 @@ class Settings:
     embedding_model: str
     embedding_device: str
     embedding_batch_size: int
+    embedding_dimensions: int
+    embedding_api_key: str
+    embedding_base_url: str
 
     llm_provider: str
     llm_model: str
@@ -54,14 +119,70 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         data_dir = Path(_env("DATA_DIR", str(BACKEND_DIR / "data"))).resolve()
-        api_key = (
+
+        # Must happen before requests / huggingface_hub make any HTTPS call.
+        bundle = _windows_ca_bundle(data_dir)
+        if bundle is not None:
+            # httpx/httpcore and huggingface_hub read SSL_CERT_FILE; requests
+            # and curl use their own variables.
+            os.environ["SSL_CERT_FILE"] = str(bundle)
+            os.environ.setdefault("REQUESTS_CA_BUNDLE", str(bundle))
+            os.environ.setdefault("CURL_CA_BUNDLE", str(bundle))
+
+        openrouter_key = (
+            os.getenv("OPENROUTER_API_KEY")
+            or os.environ.get("OPENROUTER-API-KEY-QWEN", "")
+        )
+        deepseek_key = (
             os.getenv("DEEPSEEK_API_KEY")
             or os.environ.get("DEEPSEEK-API-KEY", "")
-            or os.getenv("LLM_API_KEY", "")
         )
+
         provider = _env("LLM_PROVIDER", "auto").lower()
         if provider == "auto":
-            provider = "deepseek" if api_key else "fake"
+            if openrouter_key:
+                provider = "openrouter"
+            elif deepseek_key:
+                provider = "deepseek"
+            else:
+                provider = "fake"
+
+        # Provider-specific defaults; every value stays overridable from .env.
+        if provider == "openrouter":
+            api_key = openrouter_key or os.getenv("LLM_API_KEY", "")
+            default_model = "qwen/qwen4-35b-a3b"
+            default_base_url = "https://openrouter.ai/api/v1"
+        elif provider == "deepseek":
+            api_key = deepseek_key or os.getenv("LLM_API_KEY", "")
+            default_model = "deepseek-chat"
+            default_base_url = "https://api.deepseek.com"
+        else:
+            api_key = (
+                os.getenv("LLM_API_KEY", "") or openrouter_key or deepseek_key
+            )
+            default_model = "qwen/qwen4-35b-a3b"
+            default_base_url = "https://openrouter.ai/api/v1"
+
+        # Embeddings: local sentence-transformers or an OpenAI-compatible API.
+        embedding_provider = _env("EMBEDDING_PROVIDER", "sentence").lower()
+        if embedding_provider in {"openrouter", "qwen"}:
+            default_embedding_model = "qwen/qwen3-embedding-8b"
+            default_embedding_dimensions = 1024
+            embedding_api_key = (
+                os.getenv("EMBEDDING_API_KEY")
+                or openrouter_key
+                or os.getenv("LLM_API_KEY", "")
+            )
+            embedding_base_url = _env(
+                "EMBEDDING_BASE_URL", "https://openrouter.ai/api/v1"
+            )
+        else:
+            default_embedding_model = (
+                "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+            )
+            default_embedding_dimensions = 384
+            embedding_api_key = os.getenv("EMBEDDING_API_KEY", "")
+            embedding_base_url = _env("EMBEDDING_BASE_URL", "")
 
         return cls(
             database_url=_env(
@@ -79,17 +200,19 @@ class Settings:
             pdf_dir=Path(_env("PDF_DIR", str(PROJECT_DIR / "pdf"))).resolve(),
             data_dir=data_dir,
             max_upload_mb=_env_int("MAX_UPLOAD_MB", 50),
-            embedding_provider=_env("EMBEDDING_PROVIDER", "sentence").lower(),
-            embedding_model=_env(
-                "EMBEDDING_MODEL",
-                "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-            ),
+            embedding_provider=embedding_provider,
+            embedding_model=_env("EMBEDDING_MODEL", default_embedding_model),
             embedding_device=_env("EMBEDDING_DEVICE", "cpu"),
             embedding_batch_size=_env_int("EMBEDDING_BATCH_SIZE", 32),
+            embedding_dimensions=_env_int(
+                "EMBEDDING_DIMENSIONS", default_embedding_dimensions
+            ),
+            embedding_api_key=embedding_api_key,
+            embedding_base_url=embedding_base_url,
             llm_provider=provider,
-            llm_model=_env("LLM_MODEL", "deepseek-chat"),
+            llm_model=_env("LLM_MODEL", default_model),
             llm_api_key=api_key,
-            llm_base_url=_env("LLM_BASE_URL", "https://api.deepseek.com"),
+            llm_base_url=_env("LLM_BASE_URL", default_base_url),
         )
 
     def ensure_directories(self) -> None:

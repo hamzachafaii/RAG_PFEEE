@@ -22,6 +22,16 @@ from langgraph.types import RetryPolicy
 
 MIN_CHARS_PER_PAGE = 200  # below this average, treat the PDF as scanned
 
+
+def clean_text(text: str) -> str:
+    """Remove NUL bytes, which PostgreSQL text columns cannot store.
+
+    Some PDFs (notably arXiv papers with broken font/ToUnicode maps) make
+    PyMuPDF extract ``\\x00`` characters. They are invisible and meaningless,
+    so they are replaced by spaces before chunking, embedding and storage.
+    """
+    return (text or "").replace("\x00", " ")
+
 METADATA_SCHEMA = {
     "title": "PFEMetadata",
     "description": "Metadonnees d'un rapport de PFE",
@@ -68,7 +78,10 @@ def build_graph(metadata_chain, store):
 
     def load_text(state: IngestState):
         # One Document per page, with the page number in metadata.
-        return {"pages": PyMuPDFLoader(state["path"]).load()}
+        pages = PyMuPDFLoader(state["path"]).load()
+        for page in pages:
+            page.page_content = clean_text(page.page_content)
+        return {"pages": pages}
 
     def load_ocr(state: IngestState):
         # Local CPU OCR, page by page. langchain-community 0.4.1's image parser
@@ -98,6 +111,7 @@ def build_graph(metadata_chain, store):
                     image = image.convert("RGB")
                 result, _ = engine(np.array(image))
                 text = "\n".join(item[1] for item in result).strip() if result else ""
+                text = clean_text(text)
                 pages.append(
                     Document(
                         page_content=text,

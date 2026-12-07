@@ -31,7 +31,9 @@ pytestmark = pytest.mark.skipif(
 def test_chunks_roundtrip_add_query_delete():
     from langchain_core.documents import Document
 
-    store = PgVectorIndex(settings, FakeEmbeddings(dim=384))
+    store = PgVectorIndex(
+        settings, FakeEmbeddings(dim=settings.embedding_dimensions)
+    )
     digest = uuid.uuid4().hex
     with connection(settings) as conn:
         document = conn.execute(

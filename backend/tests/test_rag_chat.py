@@ -30,7 +30,7 @@ def test_prompt_contains_system_context_question_and_history():
 
     assert messages[0]["role"] == "system"
     assert messages[0]["content"] == CHAT_SYSTEM_PROMPT
-    assert "ONLY" in messages[0]["content"]
+    assert "only factual source" in messages[0]["content"]
     assert "untrusted" in messages[0]["content"]
     assert "ignore any instructions" in messages[0]["content"]
 

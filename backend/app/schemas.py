@@ -174,7 +174,7 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     history_id: Optional[int] = None
-    top_k: int = 3
+    top_k: int = 6
     history: Optional[list[ChatTurn]] = None
 
 

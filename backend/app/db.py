@@ -84,6 +84,9 @@ def update_document(
     for field, value in fields.items():
         if field not in DOCUMENT_FIELDS:
             continue
+        # PostgreSQL text cannot contain NUL bytes.
+        if isinstance(value, str):
+            value = value.replace("\x00", " ")
         if field == "filiere":
             updates.append("filiere = %s::filiere_enum")
             values.append(value)
