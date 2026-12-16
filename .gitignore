@@ -22,6 +22,8 @@ pdf/*
 !pdf/.gitkeep
 reports/*
 !reports/.gitkeep
+*.rar
 
 # Local PostgreSQL data volume created by Docker
 bd/
+claude.md

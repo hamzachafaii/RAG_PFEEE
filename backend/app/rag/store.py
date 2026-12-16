@@ -100,6 +100,69 @@ class PgVectorIndex:
             result["distances"][0].append(float(row["distance"]))
         return result
 
+    def search_documents(
+        self,
+        *,
+        query: Optional[str] = None,
+        filiere: Optional[str] = None,
+        year: Optional[int] = None,
+        encadrant: Optional[str] = None,
+        author: Optional[str] = None,
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Exact metadata search over ``documents`` (no embeddings).
+
+        Questions such as "which reports from GEE in 2024?" are answered
+        exactly by SQL; cosine search only finds passages that happen to
+        mention those words. Every value is a bound parameter and the only
+        interpolated text is a fixed column fragment.
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+
+        if filiere:
+            clauses.append("d.filiere::text = %s")
+            params.append(filiere)
+        if year:
+            clauses.append("d.year = %s")
+            params.append(int(year))
+        if encadrant:
+            clauses.append("d.encadrant ILIKE %s")
+            params.append(f"%{encadrant}%")
+        if author:
+            clauses.append("d.author ILIKE %s")
+            params.append(f"%{author}%")
+        if query:
+            like = f"%{query}%"
+            clauses.append(
+                "(d.name ILIKE %s OR d.keywords::text ILIKE %s "
+                "OR d.company ILIKE %s)"
+            )
+            params.extend([like, like, like])
+
+        where = " AND ".join(clauses) or "TRUE"
+        params.append(max(1, min(int(limit), 25)))
+
+        with connection(self.cfg) as conn:
+            rows = conn.execute(
+                f"""
+                SELECT d.id AS document_id,
+                       d.name AS title,
+                       d.author,
+                       d.year,
+                       d.filiere::text AS filiere,
+                       d.encadrant,
+                       d.company,
+                       d.keywords
+                FROM documents d
+                WHERE {where}
+                ORDER BY d.year DESC NULLS LAST, d.name
+                LIMIT %s
+                """,
+                tuple(params),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def has_sha256(self, digest: str) -> bool:
         """Whether this PDF content has already been indexed."""
         with connection(self.cfg) as conn:

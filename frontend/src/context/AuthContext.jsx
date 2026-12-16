@@ -25,11 +25,22 @@ export function AuthProvider({ children }) {
 
   async function login(email, password) {
     const result = await apiLogin(email, password)
+    // Persist before the caller navigates, so an immediate reload keeps the session.
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(result))
+    } catch {
+      // localStorage unavailable - the in-memory session still works.
+    }
     setSession(result)
     return result
   }
 
   function logout() {
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // Ignore storage failures on logout.
+    }
     setSession(null)
   }
 

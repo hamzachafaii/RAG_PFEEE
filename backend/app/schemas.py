@@ -18,6 +18,7 @@ Filiere = Literal[
     "GMP",
     "GMS",
     "GM-CISM",
+    "UNKNOWN",
 ]
 
 DocumentStatus = Literal["waiting", "running", "indexed", "error"]
@@ -176,6 +177,8 @@ class ChatRequest(BaseModel):
     history_id: Optional[int] = None
     top_k: int = 6
     history: Optional[list[ChatTurn]] = None
+    # "baseline" keeps the pre-decision pipeline, useful for A/B testing.
+    mode: Literal["auto", "baseline", "decision"] = "auto"
 
 
 class RetrievedChunk(BaseModel):
@@ -195,3 +198,7 @@ class ChatAnswerResponse(BaseModel):
     model: Optional[str] = None
     user_message: Optional[MessageOut] = None
     answer_message: Optional[MessageOut] = None
+    # Decision-layer diagnostics; null on the baseline path.
+    route: Optional[str] = None
+    standalone_query: Optional[str] = None
+    sufficient: Optional[bool] = None

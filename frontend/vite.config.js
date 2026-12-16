@@ -1,11 +1,11 @@
-import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
 
-// The backend is served by FastAPI on port 8000.
-// /api/* is proxied there with the prefix stripped, ready for when the
-// mock API in src/mock/api.js is replaced by real fetch() calls.
+// The FastAPI backend runs on port 8000. /api/* is proxied there with the
+// prefix stripped, which keeps the browser on a single origin in development.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
     proxy: {

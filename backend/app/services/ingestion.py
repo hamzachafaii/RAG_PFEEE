@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableLambda
 
 from ..config import Settings, settings
 from ..db import connection, get_document, set_status, update_document
+from ..rag.decision import JevDecisionClient
 from ..rag.graph import METADATA_SCHEMA, build_graph
 from ..rag.llm import get_langchain_chat_model
 from ..rag.metadata import FILIERES, finalize, merge_existing
@@ -85,9 +86,13 @@ def get_ingest_components(
                 # Share the retrieval index with POST /chat: same table and
                 # embedding model.
                 index = get_retrieval_index(cfg)
+                decision = JevDecisionClient(cfg)
                 graph = build_graph(
                     metadata_chain=_metadata_chain(cfg),
                     store=index,
+                    filiere_classifier=(
+                        decision.classify_filiere if decision.enabled else None
+                    ),
                 )
                 _components = (graph, index)
     return _components

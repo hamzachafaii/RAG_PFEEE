@@ -32,8 +32,8 @@ backend/
       ingestion.py     LangGraph runner, statuses, reindex
     rag/
       graph.py         LangGraph ingestion (PDF -> chunks -> pgvector)
-      llm.py           DeepSeek chat provider + LangChain model
-      embeddings.py    sentence-transformers provider
+      llm.py           OpenRouter/DeepSeek chat provider + LangChain model
+      embeddings.py    embeddings: local sentence-transformers or OpenRouter/Qwen
       store.py         pgvector chunks table + cached retrieval index
       metadata.py      metadata validation/merge helpers
       validation.py    magic-byte PDF validation
@@ -105,6 +105,11 @@ python database/08_move_pdfs_to_disk.py
 > Migrations `04`–`07` are historical. Do not run them on the current schema
 > (they were already applied before migration `08`). Reseeding with `03_seed.sql`
 > does not delete files already present in `pdf/`.
+>
+> Migration `13` switches `chunks.embedding` from 384 to 1024 dimensions for
+> Qwen3-Embedding-8B (`EMBEDDING_PROVIDER=openrouter`). It deletes existing
+> vectors, so reindex every document afterwards. Skip it if you keep the local
+> 384-dim sentence-transformers model.
 
 ### Demo accounts
 
@@ -144,7 +149,9 @@ credentials.
   migration `10`, because they were created through the manual admin form.
 - `documents.filiere` and `citation.filiere` use the `filiere_enum` type:
   `IATD`, `GED`, `CIVIL`, `GEE`, `GIP`, `GI-ILSI`, `GME`, `GMP`, `GMS`,
-  `GM-CISM`. The API rejects any other value with **422**.
+  `GM-CISM`, `UNKNOWN`. The API rejects any other value with **422**.
+  `UNKNOWN` is the automatic classifier's "needs admin review" state; it is
+  never used as a silent default for a real filière.
 - `messages.sender` (`'human' | 'ai'`) was added because the conversation rule
   (human → ai → human …) needs to know who wrote each message.
 - `messages.meta_data` references `citation.id`; editing a human message deletes
@@ -168,8 +175,9 @@ uvicorn backend.main:app --reload --port 8000
   type, and `status` against `document_status`, in request bodies and multipart
   forms. Invalid values return **422**.
 - `POST /chat` authenticates the user or admin, embeds the message with the same
-  local embeddings model used for indexing, retrieves the top 3 `chunks`, and
-  generates an answer with the configured LLM (DeepSeek via `app/rag/llm.py`).
+  configured embeddings model used for indexing, retrieves the top 6 `chunks`, and
+  generates an answer with the configured LLM (OpenRouter/Qwen by default via
+  `app/rag/llm.py`).
 - The LLM prompt contains a system instruction to answer **only** from the
   retrieved chunks, the numbered retrieved context, the recent conversation
   history, and the user question. Retrieved text and history are delimited and
@@ -188,6 +196,13 @@ uvicorn backend.main:app --reload --port 8000
   message (keeping the `human → ai → human` alternation); deleting a message
   removes it and the messages that followed; orphaned citation rows are cleaned
   up with them.
+- `POST /chat/stream` runs the same pipeline and streams the answer as
+  Server-Sent Events: `status` (`retrieving`/`generating`), `start` (saved
+  human message + `history_id`), `meta` (route/sufficiency), `token` (answer
+  delta), then `done` (saved AI message, citation, results) or `error`. The
+  human message is saved before generation; an interrupted stream saves an
+  "interrupted" AI message so the history keeps the `human → ai` alternation.
+  `/chat` remains for non-streaming clients and is the UI fallback.
 - Passwords are verified and hashed inside PostgreSQL with `pgcrypto`
   (`crypt()` / `gen_salt('bf')`), so no plain-text password is stored.
 - **PDF binaries are stored on disk** in `pdf/` (default
@@ -217,8 +232,64 @@ time, so admin edits are reflected immediately.
   `status_detail`).
 - Scanned PDFs use RapidOCR (`rapidocr-onnxruntime`); a PDF with no extractable
   text ends as `error` with an explicit `status_detail.error`.
-- The metadata proposal uses DeepSeek JSON mode; if the LLM is unavailable the
+- The metadata proposal uses the provider's JSON mode; if the LLM is unavailable the
   admin-entered metadata is kept and ingestion still succeeds.
+- **Filière classification:** an explicit code/full name on the cover page wins;
+  otherwise the Jev decision model picks among the labelled filières and returns
+  `UNKNOWN` below the `0.6` confidence threshold. `UNKNOWN` appears in the admin
+  UI for correction and is never silently replaced by `GI-ILSI`.
+- Existing documents can be reclassified without re-embedding (only the
+  `documents.filiere` column changes):
+  `python database/15_reclassify_filieres.py --only-default --apply` (dry-run
+  without `--apply`; a JSON backup is written first).
+
+### Chat decision layer
+
+`POST /chat` runs `backend/app/rag/chat_graph.py` unless the request sets
+`"mode": "baseline"`:
+
+```
+guard (regex) ─ small talk → short model reply
+   └ otherwise → judge (Jev: needs_history + conversational)
+        ├─ conversational → short model reply
+        └─ prepare (rewrite + filters)
+             ├─ rag      → pgvector top-k → grade (Jev) ─┬─ sufficient → generate
+             │                                           └─ not        → abstain
+             └─ metadata → SQL search on documents → generate
+```
+
+There is deliberately **no pre-retrieval topic routing**: a model that cannot
+see the corpus must not decide whether a question is valid. It refused a valid
+SSIM question and misreads topic changes inside a conversation. Greetings and
+acknowledgments are matched by an anchored regex (or flagged `conversational`
+by Jev); every other message retrieves, and the post-retrieval grader decides
+if the corpus can answer.
+
+- **Small talk** (`ok thank you`, `merci`, `got it`) skips retrieval and gets a
+  short natural reply from `REWRITE_MODEL`, with a canned language-aware
+  fallback. An off-topic *question* (e.g. weather) is not small talk: it still
+  retrieves and abstains, so the corpus is never bypassed for facts.
+
+- **Jev** (`typesafe/jev-1.14`) answers typed `choice`/`noul` questions, not
+  prose. It is used for three harmless decisions: whether the message needs
+  history (rewrite signal), whether it is small talk, and passage
+  relevance/citation. A wrong answer costs a rewrite or a worse query — never
+  a refusal.
+- **Metadata vs. vector** is chosen only when the rewrite extracted an explicit
+  filière/supervisor/author filter. A bare year is not enough: `"et pour 2023 ?"`
+  stays on vector retrieval. The rewrite's cheap cue detection only decides
+  whether to run the rewrite model.
+- **Rewriting** must emit a query string, which Jev cannot do, so it uses
+  `REWRITE_MODEL` (a regular chat model). It runs for follow-ups that need
+  history and for likely listing questions, and ignores previous turns when the
+  message starts a new topic.
+- **Fail-open:** if Jev times out, refuses or returns malformed JSON, the graph
+  keeps all passages and falls back to the raw message, so a decision-model
+  outage never breaks chat.
+- The response exposes `route`, `standalone_query` and `sufficient` for
+  debugging; `mode: "baseline"` compares the two pipelines on the same question.
+- Citation rows come from the passage Jev selected, not blindly from the first
+  retrieved chunk.
 
 ### Backend environment variables
 
@@ -231,12 +302,31 @@ time, so admin edits are reflected immediately.
 | `PDF_DIR` | `<project>/pdf` |
 | `DATA_DIR` | `backend/data` |
 | `MAX_UPLOAD_MB` | `50` |
-| `EMBEDDING_PROVIDER` | `sentence` (`fake` for offline runs) |
-| `EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` |
-| `LLM_PROVIDER` | `auto` (`deepseek` if a key is present, else `fake`) |
-| `LLM_MODEL` | `deepseek-chat` |
-| `LLM_BASE_URL` | `https://api.deepseek.com` |
+| `EMBEDDING_PROVIDER` | `sentence` (`openrouter`/`qwen` for Qwen3-Embedding-8B, `fake` for offline runs) |
+| `EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` for `sentence`; `qwen/qwen3-embedding-8b` for `openrouter` |
+| `EMBEDDING_DIMENSIONS` | `384` for `sentence`; `1024` for `openrouter` (MRL truncation; must match `chunks.embedding`) |
+| `EMBEDDING_BASE_URL` | `https://openrouter.ai/api/v1` for `openrouter` |
+| `EMBEDDING_API_KEY` | defaults to the configured OpenRouter key |
+| `LLM_PROVIDER` | `auto` (`openrouter` if an OpenRouter key is present, else `deepseek` if a DeepSeek key is present, else `fake`) |
+| `LLM_MODEL` | `qwen/qwen4-35b-a3b` for OpenRouter, `deepseek-chat` for DeepSeek |
+| `LLM_BASE_URL` | `https://openrouter.ai/api/v1` for OpenRouter, `https://api.deepseek.com` for DeepSeek |
+| `OPENROUTER_API_KEY` | from `backend/.env` (also accepts `OPENROUTER-API-KEY-QWEN`) |
 | `DEEPSEEK_API_KEY` | from `backend/.env` (also accepts `DEEPSEEK-API-KEY`) |
+| `DECISION_ENABLED` | `auto` (on when an OpenRouter key is present; Jev is OpenRouter-only) |
+| `DECISION_MODEL` | `typesafe/jev-1.14` (typed Decisions API, no chat completions) |
+| `DECISION_API_KEY` | defaults to `OPENROUTER_API_KEY` (never the DeepSeek key) |
+| `DECISION_BASE_URL` | `https://openrouter.ai/api/alpha/decisions` |
+| `DECISION_TIMEOUT` | `3.0` (seconds per attempt; Jev's median is ~200 ms) |
+| `DECISION_THRESHOLD` | `0.5` (minimum `noul` probability to keep a passage) |
+| `REWRITE_ENABLED` | `auto` (on when a chat model key is present) |
+| `REWRITE_MODEL` | `LLM_MODEL`; `typesafe/jev-router` is a good fast choice (Jev-based, served on chat completions) |
+
+> **Windows + TLS interception (antivirus web shield / corporate proxy):**
+> `backend/app/config.py` merges certifi, any existing `SSL_CERT_FILE` bundle and
+> the Windows certificate store into `backend/data/ca-bundle.pem`, then points
+> `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE` / `CURL_CA_BUNDLE` at it. This keeps
+> `requests`, `httpx` and huggingface model downloads working. Delete the file
+> to force a rebuild after a certificate change.
 
 ## Ingestion pipeline
 
@@ -269,7 +359,7 @@ embeddings and a fake LLM; no PostgreSQL, network or model download is required.
 | --- | --- |
 | Health | `GET /health` |
 | Auth | `POST /login`, `GET /me` |
-| Chat / RAG | `POST /chat` |
+| Chat / RAG | `POST /chat`, `POST /chat/stream` (SSE) |
 | Conversations | `GET/POST /history`, `PATCH/DELETE /history/{id}`, `GET /history/{id}/messages`, `GET /messages?history_id=`, `PATCH/DELETE /messages/{id}` |
 | Admin users | `GET/POST /admin/users`, `GET/PATCH/DELETE /admin/users/{id}` |
 | Admin documents | `GET/POST /admin/documents`, `GET/PATCH/DELETE /admin/documents/{id}`, `GET/PUT/DELETE /admin/documents/{id}/file` |
@@ -321,8 +411,9 @@ Open <http://localhost:5173>.
 - Adding a document requires a PDF. Choose the metadata filling mode:
   **Automatique (IA)** extracts the metadata from the PDF after ingestion, or
   **Manuel** requires the **Filière** select (`IATD`, `GED`, `CIVIL`, `GEE`,
-  `GIP`, `GI-ILSI`, `GME`, `GMP`, `GMS`, `GM-CISM`), **Auteur**, **Année**,
-  **Entreprise** and **Encadrant** fields (the LLM never overwrites them).
+  `GIP`, `GI-ILSI`, `GME`, `GMP`, `GMS`, `GM-CISM`, `UNKNOWN`), **Auteur**,
+  **Année**, **Entreprise** and **Encadrant** fields (the LLM never overwrites
+  them).
 - Select **several PDFs at once** to bulk-add them (`POST /add/bulk`): the
   manual option is disabled and every file is filled automatically.
 - Saving posts multipart data to `/add`, which computes the SHA-256, writes the
@@ -331,9 +422,9 @@ Open <http://localhost:5173>.
   colored status badge.
 - Editing a document can replace its PDF (`PUT /admin/documents/{id}/file`);
   documents with a stored PDF get a download button.
-- The chat UI sends messages and recent history to the real `POST /chat`
-  endpoint, displays the generated answer, and shows the top 3 retrieved
-  passages as numbered source cards (page, document title,
+- The chat UI streams answers from `POST /chat/stream` (falling back to
+  `POST /chat`), renders tokens and Markdown/LaTeX live, and shows the
+  retrieved passages as numbered source cards (page, document title,
   author/encadrant/filière/year and snippet).
 - Chat histories and message storage still use `src/mock/api.js` with
   localStorage (`rag_mock_db_v1`). The backend answer is stored in that local

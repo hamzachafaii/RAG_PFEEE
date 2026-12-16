@@ -20,6 +20,10 @@ class LLMProvider(Protocol):
     def chat(self, messages: list[dict[str, str]]) -> str:
         ...
 
+    def stream(self, messages: list[dict[str, str]]):
+        """Yield answer deltas in order."""
+        ...
+
 
 def _system_trust_http_client(timeout: float = 120.0):
     """Return an HTTP client that trusts the operating system certificate store.
@@ -55,11 +59,16 @@ class FakeLLM:
     def chat(self, messages: list[dict[str, str]]) -> str:
         return "Fake LLM answer based on the retrieved context. Sources: [1]."
 
+    def stream(self, messages: list[dict[str, str]]):
+        text = self.chat(messages)
+        for start in range(0, len(text), 24):
+            yield text[start : start + 24]
+
 
 class OpenAICompatibleLLM:
     """OpenAI-compatible chat client (DeepSeek, OpenRouter, ...)."""
 
-    def __init__(self, cfg: Settings) -> None:
+    def __init__(self, cfg: Settings, model: Optional[str] = None) -> None:
         from openai import OpenAI
 
         self.name = cfg.llm_provider
@@ -76,7 +85,7 @@ class OpenAICompatibleLLM:
             default_headers=headers,
             http_client=_system_trust_http_client(),
         )
-        self._model = cfg.llm_model
+        self._model = model or cfg.llm_model
 
     def _request(
         self,
@@ -122,6 +131,29 @@ class OpenAICompatibleLLM:
 
     def chat(self, messages: list[dict[str, str]]) -> str:
         return self._request(messages, temperature=0.2, max_tokens=1024)
+
+    def stream(self, messages: list[dict[str, str]]):
+        """Yield answer deltas from the OpenAI-compatible streaming API.
+
+        No automatic retry: once tokens have been sent, a second attempt would
+        duplicate text. ``POST /chat/stream`` turns an exception into an
+        interruption message instead.
+        """
+        kwargs = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": 1024,
+            "stream": True,
+        }
+        response = self._client.chat.completions.create(**kwargs)
+        for chunk in response:
+            choices = getattr(chunk, "choices", None) or []
+            if not choices:
+                continue
+            delta = getattr(choices[0].delta, "content", None)
+            if delta:
+                yield delta
 
 
 def get_llm(cfg: Settings = settings) -> LLMProvider:
@@ -176,3 +208,35 @@ def get_chat_llm(cfg: Settings = settings) -> LLMProvider:
             if _chat_llm is None:
                 _chat_llm = get_llm(cfg)
     return _chat_llm
+
+
+_rewrite_llm: Optional[LLMProvider] = None
+_rewrite_llm_lock = threading.Lock()
+
+
+def get_rewrite_llm(cfg: Settings = settings) -> LLMProvider:
+    """Small text model used to rewrite follow-up questions.
+
+    Jev answers typed decisions only, so rewriting (which must emit a query
+    string) stays on an OpenAI-compatible chat model. Cached separately from
+    ``get_chat_llm`` because it is usually a different, cheaper model.
+    """
+    global _rewrite_llm
+    if _rewrite_llm is None:
+        with _rewrite_llm_lock:
+            if _rewrite_llm is None:
+                provider = cfg.llm_provider.lower()
+                if (
+                    cfg.rewrite_enabled
+                    and provider in {"deepseek", "openrouter"}
+                    and cfg.llm_api_key
+                ):
+                    try:
+                        _rewrite_llm = OpenAICompatibleLLM(
+                            cfg, model=cfg.rewrite_model
+                        )
+                    except Exception as exc:  # pragma: no cover - optional dep
+                        logger.warning("rewrite provider unavailable: %s", exc)
+                if _rewrite_llm is None:
+                    _rewrite_llm = FakeLLM()
+    return _rewrite_llm

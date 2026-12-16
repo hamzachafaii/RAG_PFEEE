@@ -26,6 +26,13 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
 def _origins(name: str, default: str) -> tuple[str, ...]:
     raw = os.getenv(name, default)
     return tuple(part.strip() for part in raw.split(",") if part.strip())
@@ -116,6 +123,19 @@ class Settings:
     llm_api_key: str
     llm_base_url: str
 
+    # Decision layer: Jev (OpenRouter Decisions API) answers typed questions
+    # for routing and relevance grading. Optional and fail-open.
+    decision_enabled: bool
+    decision_model: str
+    decision_api_key: str
+    decision_base_url: str
+    decision_timeout: float
+    decision_threshold: float
+
+    # Query rewriting needs a text model because Jev only returns decisions.
+    rewrite_enabled: bool
+    rewrite_model: str
+
     @classmethod
     def from_env(cls) -> "Settings":
         data_dir = Path(_env("DATA_DIR", str(BACKEND_DIR / "data"))).resolve()
@@ -184,6 +204,27 @@ class Settings:
             embedding_api_key = os.getenv("EMBEDDING_API_KEY", "")
             embedding_base_url = _env("EMBEDDING_BASE_URL", "")
 
+        # Decision layer. Jev is served only by OpenRouter, so it never falls
+        # back to a DeepSeek key. "auto" enables it as soon as a key is found;
+        # a missing key simply means /chat keeps the non-decision baseline.
+        decision_model = _env("DECISION_MODEL", "typesafe/jev-1.14")
+        decision_api_key = os.getenv("DECISION_API_KEY", "") or openrouter_key
+        decision_flag = _env("DECISION_ENABLED", "auto").strip().lower()
+        if decision_flag == "auto":
+            decision_enabled = bool(decision_api_key and decision_model)
+        else:
+            decision_enabled = decision_flag not in {"0", "false", "no", "off"}
+
+        # Rewriting is text generation, which Jev cannot do, so it stays on a
+        # regular chat model. Defaults to the main model until REWRITE_MODEL is
+        # set to something smaller and faster.
+        rewrite_model = _env("REWRITE_MODEL", default_model)
+        rewrite_flag = _env("REWRITE_ENABLED", "auto").strip().lower()
+        if rewrite_flag == "auto":
+            rewrite_enabled = bool(api_key) and provider != "fake"
+        else:
+            rewrite_enabled = rewrite_flag not in {"0", "false", "no", "off"}
+
         return cls(
             database_url=_env(
                 "DATABASE_URL",
@@ -213,6 +254,16 @@ class Settings:
             llm_model=_env("LLM_MODEL", default_model),
             llm_api_key=api_key,
             llm_base_url=_env("LLM_BASE_URL", default_base_url),
+            decision_enabled=decision_enabled,
+            decision_model=decision_model,
+            decision_api_key=decision_api_key,
+            decision_base_url=_env(
+                "DECISION_BASE_URL", "https://openrouter.ai/api/alpha/decisions"
+            ),
+            decision_timeout=_env_float("DECISION_TIMEOUT", 3.0),
+            decision_threshold=_env_float("DECISION_THRESHOLD", 0.5),
+            rewrite_enabled=rewrite_enabled,
+            rewrite_model=rewrite_model,
         )
 
     def ensure_directories(self) -> None:

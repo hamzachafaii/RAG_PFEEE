@@ -45,11 +45,7 @@ async function request(path, { method = 'GET', token, body } = {}) {
 
   let response
   try {
-    response = await fetch(`${BASE}${path}`, {
-      method,
-      headers,
-      body: payload,
-    })
+    response = await fetch(`${BASE}${path}`, { method, headers, body: payload })
   } catch {
     throw new ApiError(
       'Impossible de joindre le serveur. Vérifiez que le backend est démarré.',
@@ -80,10 +76,47 @@ async function request(path, { method = 'GET', token, body } = {}) {
 // ---------------------------------------------------------------------------
 
 export function login(email, password) {
-  return request('/login', {
-    method: 'POST',
-    body: { email, password },
+  return request('/login', { method: 'POST', body: { email, password } })
+}
+
+// ---------------------------------------------------------------------------
+// Conversations
+// ---------------------------------------------------------------------------
+
+export function getHistories(token) {
+  return request('/history', { token })
+}
+
+export function createHistory(token, titre = null) {
+  return request('/history', { method: 'POST', token, body: { titre } })
+}
+
+export function renameHistory(token, historyId, titre) {
+  return request(`/history/${historyId}`, {
+    method: 'PATCH',
+    token,
+    body: { titre },
   })
+}
+
+export function deleteHistory(token, historyId) {
+  return request(`/history/${historyId}`, { method: 'DELETE', token })
+}
+
+export function getMessages(token, historyId) {
+  return request(`/history/${historyId}/messages`, { token })
+}
+
+export function updateMessage(token, messageId, message) {
+  return request(`/messages/${messageId}`, {
+    method: 'PATCH',
+    token,
+    body: { message },
+  })
+}
+
+export function deleteMessage(token, messageId) {
+  return request(`/messages/${messageId}`, { method: 'DELETE', token })
 }
 
 // ---------------------------------------------------------------------------
@@ -122,6 +155,9 @@ export function listDocuments(token, search = '') {
     ? `?search=${encodeURIComponent(search.trim())}`
     : ''
   return request(`/admin/documents${query}`, { token })
+}
+export function getDocument(token, documentId) {
+  return request(`/admin/documents/${documentId}`, { token })
 }
 
 export function createDocument(token, payload) {
@@ -254,28 +290,114 @@ export function deleteIngestedDocument(token, documentId) {
 }
 
 // ---------------------------------------------------------------------------
-// Retrieval
+// Chat (retrieval + answer + persistence)
 // ---------------------------------------------------------------------------
 
-export function retrieveContext(token, message, topK = 3) {
-  return request('/chat', {
-    method: 'POST',
-    token,
-    body: { message, top_k: topK },
-  })
-}
-
-export function askAssistant(token, message, history = [], topK = 3) {
+export function askAssistant(token, message, history = [], topK = 3, historyId = null) {
   return request('/chat', {
     method: 'POST',
     token,
     body: {
       message,
       top_k: topK,
+      history_id: historyId,
       history: history.map(({ sender, message: text }) => ({
         sender,
         message: text,
       })),
     },
   })
+}
+
+/**
+ * Stream a chat answer over SSE. Calls `onEvent` for each event and resolves
+ * with { done, error } when the server closes the stream.
+ */
+export async function askAssistantStream(
+  token,
+  message,
+  history = [],
+  topK = 8,
+  historyId = null,
+  { onEvent, signal } = {},
+) {
+  let response
+  try {
+    response = await fetch(`${BASE}/chat/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({
+        message,
+        top_k: topK,
+        history_id: historyId,
+        history: history.map(({ sender, message: text }) => ({
+          sender,
+          message: text,
+        })),
+      }),
+      signal,
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
+    throw new ApiError(
+      'Impossible de joindre le serveur. Vérifiez que le backend est démarré.',
+      0,
+    )
+  }
+
+  if (!response.ok || !response.body) {
+    const text = await response.text().catch(() => '')
+    let data = null
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = null
+    }
+    throw new ApiError(errorMessage(response, data), response.status)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let doneEvent = null
+  let errorEvent = null
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+
+      let boundary
+      while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+        const raw = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+
+        const data = raw
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart())
+          .join('\n')
+        if (!data) continue
+
+        let event
+        try {
+          event = JSON.parse(data)
+        } catch {
+          continue
+        }
+        if (event.type === 'done') doneEvent = event
+        if (event.type === 'error') errorEvent = event
+        onEvent?.(event)
+      }
+    }
+  } finally {
+    reader.releaseLock?.()
+  }
+
+  return { done: doneEvent, error: errorEvent }
 }

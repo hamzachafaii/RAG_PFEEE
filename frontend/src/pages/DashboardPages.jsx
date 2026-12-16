@@ -11,8 +11,10 @@ import {
 import { listDocuments, listUsers } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import AdminShell from "../components/AdminShell";
+import WelcomeBanner from "../components/WelcomeBanner";
 import { Spinner } from "../components/ui";
 import { STATUS_LABELS, STATUS_STYLES } from "../constants";
+import heroImage from "../assets/hero-campus.jpg";
 
 const TONES = {
   indigo: "bg-indigo-50 text-indigo-700 ring-indigo-100",
@@ -42,12 +44,13 @@ function StatCard({ icon: Icon, label, value, tone = "indigo" }) {
 }
 
 export default function DashboardPage({ onNavigate }) {
-  const { token, logout } = useAuth();
+  const { token, user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
   const [users, setUsers] = useState([]);
   const [documents, setDocuments] = useState([]);
 
@@ -89,6 +92,19 @@ export default function DashboardPage({ onNavigate }) {
       document.status === "waiting" || document.status === "running",
   ).length;
 
+  const needle = search.trim().toLowerCase();
+  const visibleDocuments = (
+    needle
+      ? documents.filter((document) =>
+          [document.name, document.author, document.encadrant, document.filiere]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase()
+            .includes(needle),
+        )
+      : documents
+  ).slice(0, 5);
+
   return (
     <AdminShell
       view="dashboard"
@@ -99,6 +115,16 @@ export default function DashboardPage({ onNavigate }) {
       plain
       error={error}
       onCloseError={() => setError("")}
+      hero={
+        <WelcomeBanner
+          name={user?.name || "Mesned"}
+          imageUrl={heroImage}
+          subtitle="Vue d'ensemble de la plateforme documentaire : suivez les documents, les indexations et les utilisateurs."
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Rechercher un document, un auteur…"
+        />
+      }
       sidebarOpen={sidebarOpen}
       onOpenSidebar={() => setSidebarOpen(true)}
       onCloseSidebar={() => setSidebarOpen(false)}
@@ -131,8 +157,8 @@ export default function DashboardPage({ onNavigate }) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200 lg:col-span-2">
+          <div className="grid grid-cols-1 gap-3">
+            <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xs font-semibold text-slate-900">
@@ -151,13 +177,15 @@ export default function DashboardPage({ onNavigate }) {
                 </button>
               </div>
 
-              {documents.length === 0 ? (
+              {visibleDocuments.length === 0 ? (
                 <p className="py-8 text-center text-[11px] text-slate-400">
-                  Aucun document pour le moment.
+                  {needle
+                    ? "Aucun document ne correspond à cette recherche."
+                    : "Aucun document pour le moment."}
                 </p>
               ) : (
                 <div className="mt-3 divide-y divide-slate-100">
-                  {documents.slice(0, 5).map((document) => (
+                  {visibleDocuments.map((document) => (
                     <div
                       key={document.id}
                       className="flex items-center justify-between gap-3 py-2"
@@ -185,42 +213,6 @@ export default function DashboardPage({ onNavigate }) {
                   ))}
                 </div>
               )}
-            </div>
-
-            <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
-              <h2 className="text-xs font-semibold text-slate-900">
-                Accès rapide
-              </h2>
-              <p className="mt-0.5 text-[10px] text-slate-500">
-                Gérer la plateforme et assister les utilisateurs.
-              </p>
-              <div className="mt-3 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate("users")}
-                  className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-[11px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
-                >
-                  <Users className="h-3.5 w-3.5" /> Gérer les utilisateurs
-                  <ArrowRight className="ml-auto h-3 w-3 text-slate-400" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("documents")}
-                  className="flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-[11px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
-                >
-                  <FileText className="h-3.5 w-3.5" /> Gérer les documents
-                  <ArrowRight className="ml-auto h-3 w-3 text-slate-400" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/chat")}
-                  className="flex w-full items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-left text-[11px] font-semibold text-white transition hover:bg-indigo-700"
-                >
-                  <LayoutDashboard className="h-3.5 w-3.5" /> Ouvrir
-                  l&apos;assistant
-                  <ArrowRight className="ml-auto h-3 w-3 text-indigo-200" />
-                </button>
-              </div>
             </div>
           </div>
         </div>

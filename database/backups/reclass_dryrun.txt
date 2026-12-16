@@ -1,0 +1,112 @@
+C:\Users\hp\ana\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+101 document(s); apply=False
+    1 GI-ILSI   -> IATD      conf=0.94 * Retrieval-Augmented Generation for Academic Search
+    2 IATD      -> IATD      conf=1.00   Arabic Handwritten Text Recognition using Deep Learning
+    3 GEE       -> GI-ILSI   conf=1.00 * Security of IoT Networks: A Survey
+    4 GIP       -> GIP       conf=0.60   Optimisation des chaines logistiques par apprentissage par renforcemen
+   11 GI-ILSI   -> IATD      conf=1.00 * Deep Reinforcement Learning - Cours DRL
+   12 GI-ILSI   -> IATD      conf=0.99 * Automated Platelet Subpopulation Analysis Using Deep Learning and Stab
+   13 GI-ILSI   -> IATD      conf=1.00 * The Value of the CT in the Scores: A Text-Only Baseline and a Multimod
+   14 GI-ILSI   -> UNKNOWN   conf=0.47 * Finite Element Modeling of Gliomas from Multimodal MRI for Biomechanic
+   15 GI-ILSI   -> IATD      conf=1.00 * A Self-Supervised Framework for Automated Mouse Brain Extraction in Da
+   16 GI-ILSI   -> IATD      conf=0.97 * ZSHSI: Zero-Shot Hyperspectral Compression via Spectral Dimensionality
+   17 GI-ILSI   -> IATD      conf=0.97 * A Generalist World Model of Human Anatomy from Sparse Medical Observat
+   18 GI-ILSI   -> IATD      conf=1.00 * Fisher Information-Assisted Wasserstein Attention Mechanism for Image 
+   19 GI-ILSI   -> IATD      conf=1.00 * Deformation as Evidence: Registration-Guided Change Detection in Longi
+   20 GI-ILSI   -> IATD      conf=1.00 * Quantum machine learning for breast imaging: comparative benchmarks an
+   21 GI-ILSI   -> IATD      conf=0.96 * Neural Parametric Connectome: An Anatomically Grounded Auto-Decoder fo
+   22 GI-ILSI   -> IATD      conf=1.00 * CT Reasoning with Fewer Visual Tokens through Adaptive 3D Inspection
+   23 GI-ILSI   -> IATD      conf=0.85 * The Hidden Gamma in SSIM: Contrasts and Contrast Thresholds behind a P
+   25 GI-ILSI   -> UNKNOWN   conf=0.41 * Inferring Private Network Structure from Public Opinions in Two Layer 
+   26 GI-ILSI   -> UNKNOWN   conf=0.99 * New Avenues of Space Sustainability: Insurance, Liability, and Market 
+   27 GI-ILSI   -> UNKNOWN   conf=0.90 * Duplication\u2013divergence-inspired model for growing scientific collabora
+   28 GI-ILSI   -> IATD      conf=0.68 * Uncontrollability of AIs operating in the bad-actor ecosystem
+   29 GI-ILSI   -> UNKNOWN   conf=0.54 * Network embedding inconsistency isolates structural information beyond
+   30 GI-ILSI   -> UNKNOWN   conf=0.57 * Nighttime light coactivation networks map coordinated urban growth wor
+   31 GI-ILSI   -> UNKNOWN   conf=0.57 * Lossy compression of network flows retains essential community structu
+   32 GI-ILSI   -> UNKNOWN   conf=0.82 * Improving early warning in network dynamics by adding designed dynamic
+   33 GI-ILSI   -> UNKNOWN   conf=0.32 * Unified Open-Source Framework for Macroscopic Traffic Flow Modelling o
+   34 GI-ILSI   -> UNKNOWN   conf=0.50 * Interevent time distributions of team communication in online games
+   35 GI-ILSI   -> CIVIL     conf=1.00 * Airspace design with twisted layers: linking UAV speed and heading to 
+   36 GI-ILSI   -> UNKNOWN   conf=0.96 * Unequal exposure to air pollution shapes distinct cooperative regimes:
+   37 GI-ILSI   -> IATD      conf=0.90 * SiblingAttention: Efficient Prefill-Decode Attention Parallelism via T
+   38 GI-ILSI   -> GI-ILSI   conf=0.81   Arrayset Revisited
+   39 GI-ILSI   -> UNKNOWN   conf=0.42 * Modeling the Classical Side of Fault Tolerance: Compilation and Cycle-
+   40 GI-ILSI   -> GI-ILSI   conf=0.81   Celeritas: Architecture-Aware FHE Kernel Generation Across Diverse GPU
+   41 GI-ILSI   -> UNKNOWN   conf=0.47 * Algorithm-Hardware Co-Design on AMD ACAP for Ultrafast AI Inference fo
+   42 GI-ILSI   -> UNKNOWN   conf=0.47 * Whisper-of-Power: A Soft-Core CPU-based Covert Channel over FPGA Power
+   43 GI-ILSI   -> UNKNOWN   conf=0.47 * Stochastic threshold sampling of exponential family activations and th
+   44 GI-ILSI   -> UNKNOWN   conf=0.55 * DeltaFlow: Extending Systolic Arrays from GEMM to Gated DeltaNet Atten
+   45 GI-ILSI   -> GEE       conf=1.00 * Low-Complexity Partially Parallel LCH-FFT Architectures for Reed-Solom
+   46 GI-ILSI   -> UNKNOWN   conf=0.55 * RaDiGen: Radar Data Generation via Multi-Channel Conditional Diffusion
+   47 GI-ILSI   -> GEE       conf=0.89 * The Model Draws, the Tools Decide: A Fully Open-Source, AI-Driven Exte
+   48 GI-ILSI   -> GEE       conf=0.67 * RIHA: An RRAM-in-HBM Architecture for Capacity and Bandwidth Scaling i
+   49 GI-ILSI   -> IATD      conf=0.86 * Parameterized-Action Reinforcement Learning for Supervisory Control of
+   50 GI-ILSI   -> GEE       conf=0.84 * Singular configuration analysis and rigidity margin acquisition for be
+   51 GI-ILSI   -> GEE       conf=1.00 * Cyclic Storage Absorption Capacity Bounds for Feeder-Constrained BESS 
+   52 GI-ILSI   -> GEE       conf=0.84 * An Adaptive Learning Control Strategy Based on Observed DoS Attack Dat
+   53 GI-ILSI   -> UNKNOWN   conf=0.45 * Lethe: A Physics-Initialized State-Space Policy for Closed-Loop Propof
+   54 GI-ILSI   -> IATD      conf=0.90 * Preserving User Agency in Preference-Driven Curation
+   55 GI-ILSI   -> GEE       conf=1.00 * Delay-aware data center investments under flexible interconnections
+   56 GI-ILSI   -> GED       conf=0.96 * A reduced-order physical digital twin of an HTST pasteurization pilot 
+   57 GI-ILSI   -> GEE       conf=0.97 * Necessary and Sufficient Conditions for Exact Time Series Aggregation 
+   58 GI-ILSI   -> IATD      conf=0.92 * A Unified Approach to Risk-constrained Reinforcement Learning
+   59 GI-ILSI   -> UNKNOWN   conf=0.53 * Dynamic Ergodic Sampling for Reconstructing Pollutant Plumes in Unknow
+   60 GI-ILSI   -> GEE       conf=0.97 * Vehicle Platoon Control with Obstacle Avoidance and Practical String S
+   61 GI-ILSI   -> GEE       conf=0.97 * Multi-polar Order Engineering Enables Near-ideal Efficiency in Lead-fr
+   62 GI-ILSI   -> GEE       conf=0.99 * Bidirectional Transient Amplification in Cascaded Time-Modulated Metas
+   63 GI-ILSI   -> GEE       conf=0.88 * Modeling and design of rotation sensors based on Sagnac interference i
+   64 GI-ILSI   -> UNKNOWN   conf=0.55 * Morphological control in a robophysical analog of aneuronal animals
+   65 GI-ILSI   -> GEE       conf=0.62 * Spin\u2013position locking in a reciprocal non-Hermitian system
+   66 GI-ILSI   -> GME       conf=0.84 * Exceptionally low thermal conductivity of ultra-thin amorphous SrTiO3 
+   67 GI-ILSI   -> GMP       conf=0.75 * Modeling Macrosegregation in Dissimilar-Metal Welding and Additive Man
+   68 GI-ILSI   -> GMP       conf=0.75 * Thermal\u2013fluid modeling and defect criteria for porosity prediction in 
+   69 GI-ILSI   -> UNKNOWN   conf=0.47 * Monolithic laser-threshold magnetometry based on molecular spins
+   70 GI-ILSI   -> UNKNOWN   conf=0.45 * High-Pressure Structural Evolution, Thermodynamic Behavior, and Mechan
+   71 GI-ILSI   -> UNKNOWN   conf=0.98 * Addressing Radiation Protection in the Commercial Space Era
+   72 GI-ILSI   -> UNKNOWN   conf=0.85 * Effect of Eu(III) complex incorporation on the terahertz dielectric re
+   73 GI-ILSI   -> IATD      conf=0.93 * LiteVA: A Compact Task-Conditioned Vision-Action Policy for Real-Time 
+   74 GI-ILSI   -> UNKNOWN   conf=0.35 * MorphMPC: Morphology-Aware Dexterity Transfer Across Embodiments via D
+   75 GI-ILSI   -> IATD      conf=1.00 * Invariance Is Not Enough: Action-Grounding for Distractor-Robust Plann
+   76 GI-ILSI   -> UNKNOWN   conf=0.55 * Belief-Based Geometric Policy Composition for Shared Autonomy
+   77 GI-ILSI   -> GEE       conf=0.68 * Perception-Driven Control Barrier Functions via Geometric Interaction 
+   78 GI-ILSI   -> IATD      conf=0.98 * TempoLAM: Stable Event Content and Adaptive Temporal Alignment for Lon
+   79 GI-ILSI   -> IATD      conf=0.89 * Learning Stunt Driving for Safe Autonomous Agile Maneuvers
+   80 GI-ILSI   -> IATD      conf=1.00 * Spectral-Aware Multi-Object Tracking in Harsh Aerial Perception Domain
+   81 GI-ILSI   -> IATD      conf=0.88 * Cl\xe9o: From Robot-Use To Robot-Dev Agents
+   82 GI-ILSI   -> IATD      conf=1.00 * Denoising Predictive Coding: End-to-End Generative World Models
+   83 GI-ILSI   -> IATD      conf=0.99 * A Simple World Action Model
+   84 GI-ILSI   -> IATD      conf=1.00 * AOPSI: Assisted On-Policy Self-Improvement for World Action Models
+   85 GI-ILSI   -> UNKNOWN   conf=0.45 * Real-time estimation of vertical ground reaction force from a 3D-print
+   86 GI-ILSI   -> GEE       conf=0.97 * Fronthaul-Free Cell-Free Massive MIMO via Cooperation of Access Points
+   87 GI-ILSI   -> GEE       conf=1.00 * Power-Efficient LEO Satellite AIS Demodulator
+   88 GI-ILSI   -> IATD      conf=0.80 * Rank-Adaptive Bayesian Tensor Decomposition via Row-Wise Approximate M
+   89 GI-ILSI   -> GEE       conf=0.67 * Teaching Molecular Communication in Electrical Engineering: Curriculum
+   90 GI-ILSI   -> GEE       conf=1.00 * On Physically Consistent Design of Large Pixel Antennas
+   91 GI-ILSI   -> GEE       conf=1.00 * A Method for Optimizing Arrangements of Minimum-Scattering Antennas
+   92 GI-ILSI   -> GEE       conf=0.85 * SSB-Echo Sensing for Temporal Beam Prediction: Toward 6G ISAC
+   93 GI-ILSI   -> GEE       conf=0.94 * Modulo Sampling via Neural Estimation and Difference-Based Correction
+   94 GI-ILSI   -> GEE       conf=1.00 * Comparison of Different Estimation Schemes for Intraband Sensing of Mu
+   95 GI-ILSI   -> UNKNOWN   conf=0.47 * ISAC for AI: Sensing Scheduling for Training-Efficient Data Distributi
+   96 GI-ILSI   -> GEE       conf=0.93 * Movable Antenna-Enabled Multistatic ISAC under Sensing-Directed Jammin
+   97 GI-ILSI   -> UNKNOWN   conf=0.58 * Implementing AUTOSAR OS Schedule Tables in an OSEK-Compatible Real-Tim
+   98 GI-ILSI   -> GI-ILSI   conf=0.96   ReviewBench-M: Evaluating Repository-Level Maintainability Agents from
+   99 GI-ILSI   -> GI-ILSI   conf=1.00   Efficient Software Security Evaluation: A Human-in-the-Loop Approach
+  100 GI-ILSI   -> IATD      conf=0.99 * Repo2Reproduce: An Agentic System Guided by Skills and Tools for Repro
+  101 GI-ILSI   -> UNKNOWN   conf=0.50 * Verified Experience and Shared Skills for Safe, Speedy, Self-Evolving 
+  102 GI-ILSI   -> UNKNOWN   conf=0.44 * Building an OWL 2 DL reasoner with coding agents: development method a
+  103 GI-ILSI   -> GI-ILSI   conf=0.87   EuSpRIG at 25: From Cell Errors to Sociotechnical Risk in the Age of A
+  104 GI-ILSI   -> GI-ILSI   conf=0.88   Jinx: Explainable Duplicate Warnings for Pull Requests from Coding Age
+  105 GI-ILSI   -> GI-ILSI   conf=0.60   "The Secret Is in the Sauce": Partitioning Agent Skills to Protect Cor
+  106 GI-ILSI   -> GI-ILSI   conf=1.00   DriftKaller: Drift-Aware PoC Migration to Downstream Linux Kernels
+  107 GI-ILSI   -> IATD      conf=1.00 * Rider: Effective Acceleration of Rollback-Capable Diffusion Language M
+  108 GI-ILSI   -> GI-ILSI   conf=0.98   Generate First, Fix Together: A Future for Open Source? Insights from 
+
+90 change(s)
+
+current distribution:
+  GI-ILSI   98
+  GIP       1
+  IATD      1
+  GEE       1

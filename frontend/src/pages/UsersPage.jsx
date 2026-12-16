@@ -9,6 +9,7 @@ import {
 } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import AdminShell from '../components/AdminShell'
+import WelcomeBanner from '../components/WelcomeBanner'
 import {
   Avatar,
   Field,
@@ -22,6 +23,7 @@ import {
 } from '../components/ui'
 import { ROLE_LABELS, ROLE_STYLES } from '../constants'
 import { formatDateTime } from '../utils/format'
+import heroImage from '../assets/hero-campus.jpg'
 
 const EMPTY_USER = { name: '', email: '', password: '', role: 'user' }
 
@@ -51,28 +53,22 @@ export default function UsersPage({ onNavigate }) {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    const timer = setTimeout(() => {
-      listUsers(token, query)
-        .then((data) => {
-          if (!alive) return
-          setRows(data)
-          setError('')
-        })
-        .catch((err) => {
-          if (!alive || handleUnauthorized(err)) return
-          setError(err.message || 'Le chargement a échoué.')
-        })
-        .finally(() => {
-          if (alive) setLoading(false)
-        })
-    }, 250)
-
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
+    listUsers(token)
+      .then((data) => {
+        if (!alive) return
+        setRows(data)
+        setError('')
+      })
+      .catch((err) => {
+        if (!alive || handleUnauthorized(err)) return
+        setError(err.message || 'Le chargement a échoué.')
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, version, token])
+  }, [version, token])
 
   function openCreate() {
     setForm(EMPTY_USER)
@@ -125,9 +121,20 @@ export default function UsersPage({ onNavigate }) {
     }
   }
 
-  const summary = rows.length
-    ? `Affichage de 1 à ${rows.length} sur ${rows.length} utilisateur${
-        rows.length > 1 ? 's' : ''
+  const needle = query.trim().toLowerCase()
+  const filteredRows = needle
+    ? rows.filter(row =>
+        [row.name, row.email]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(needle),
+      )
+    : rows
+
+  const summary = filteredRows.length
+    ? `Affichage de 1 à ${filteredRows.length} sur ${filteredRows.length} utilisateur${
+        filteredRows.length > 1 ? 's' : ''
       }`
     : 'Aucun utilisateur'
 
@@ -136,12 +143,19 @@ export default function UsersPage({ onNavigate }) {
       <AdminShell
         view="users"
         onNavigate={onNavigate}
-        title="Administration"
-        subtitle="Gestion des utilisateurs et des mémoires"
+        title="Utilisateurs"
+        subtitle="Comptes étudiants et administrateurs"
         HeaderIcon={Users}
-        searchPlaceholder="Rechercher un nom ou un email…"
-        query={query}
-        onQueryChange={setQuery}
+        hero={
+          <WelcomeBanner
+            name={user?.name || 'Mesned'}
+            imageUrl={heroImage}
+            subtitle="Gérez les comptes, les rôles et les accès des étudiants et des administrateurs."
+            searchValue={query}
+            onSearchChange={setQuery}
+            searchPlaceholder="Rechercher un nom ou un email…"
+          />
+        }
         action={
           <PrimaryButton onClick={openCreate}>
             <UserPlus className="h-3.5 w-3.5" /> Ajouter un utilisateur
@@ -155,7 +169,7 @@ export default function UsersPage({ onNavigate }) {
         onOpenSidebar={() => setSidebarOpen(true)}
         onCloseSidebar={() => setSidebarOpen(false)}
       >
-        {!loading && rows.length === 0 ? (
+        {!loading && filteredRows.length === 0 ? (
           <div className="px-4 py-14 text-center text-xs text-slate-500">
             {query
               ? 'Aucun résultat pour cette recherche.'
@@ -163,7 +177,14 @@ export default function UsersPage({ onNavigate }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full text-left text-xs">
+              <style>{`
+                @keyframes doc-row-in {
+                  from { opacity: 0; transform: translateY(-4px); }
+                  to { opacity: 1; transform: translateY(0); }
+                }
+                .doc-row-enter { animation: doc-row-in 0.25s ease-out; }
+              `}</style>
               <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-2.5 font-semibold">Utilisateur</th>
@@ -173,8 +194,8 @@ export default function UsersPage({ onNavigate }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                {filteredRows.map((row) => (
+                  <tr key={row.id} className="doc-row-enter transition hover:bg-slate-50/70">
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
                         <Avatar name={row.name} className="h-8 w-8 text-[11px]" />

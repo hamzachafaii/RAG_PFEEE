@@ -2,8 +2,9 @@
 -- Run against rag_db (requires the pgvector Postgres image):
 --   docker exec -i my-postgres psql -U postgres -d rag_db -v ON_ERROR_STOP=1 < database/11_pgvector.sql
 --
--- The embedding dimension must match EMBEDDING_MODEL (384 for
--- sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2).
+-- The embedding dimension must match EMBEDDING_DIMENSIONS (384 for the default
+-- sentence-transformers model). If you switch to Qwen3-Embedding-8B through
+-- OpenRouter, run database/13_embedding_dimensions.sql instead (1024 dims).
 
 CREATE EXTENSION IF NOT EXISTS vector;
 

@@ -1,0 +1,32 @@
+C:\Users\hp\ana\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+15 document(s); apply=True
+   11 IATD      -> IATD      conf=1.00   Deep Reinforcement Learning - Cours DRL
+   12 IATD      -> UNKNOWN   conf=1.00 * Automated Platelet Subpopulation Analysis Using Deep Learning and Stab
+   13 IATD      -> UNKNOWN   conf=1.00 * The Value of the CT in the Scores: A Text-Only Baseline and a Multimod
+   14 UNKNOWN   -> UNKNOWN   conf=1.00   Finite Element Modeling of Gliomas from Multimodal MRI for Biomechanic
+   15 IATD      -> UNKNOWN   conf=1.00 * A Self-Supervised Framework for Automated Mouse Brain Extraction in Da
+   16 IATD      -> IATD      conf=0.97   ZSHSI: Zero-Shot Hyperspectral Compression via Spectral Dimensionality
+   17 IATD      -> UNKNOWN   conf=1.00 * A Generalist World Model of Human Anatomy from Sparse Medical Observat
+   18 IATD      -> UNKNOWN   conf=1.00 * Fisher Information-Assisted Wasserstein Attention Mechanism for Image 
+   19 IATD      -> UNKNOWN   conf=1.00 * Deformation as Evidence: Registration-Guided Change Detection in Longi
+   20 IATD      -> UNKNOWN   conf=1.00 * Quantum machine learning for breast imaging: comparative benchmarks an
+   21 IATD      -> UNKNOWN   conf=1.00 * Neural Parametric Connectome: An Anatomically Grounded Auto-Decoder fo
+   22 IATD      -> UNKNOWN   conf=1.00 * CT Reasoning with Fewer Visual Tokens through Adaptive 3D Inspection
+   23 IATD      -> IATD      conf=0.84   The Hidden Gamma in SSIM: Contrasts and Contrast Thresholds behind a P
+   53 UNKNOWN   -> UNKNOWN   conf=1.00   Lethe: A Physics-Initialized State-Space Policy for Closed-Loop Propof
+   85 UNKNOWN   -> UNKNOWN   conf=1.00   Real-time estimation of vertical ground reaction force from a 3D-print
+
+9 change(s)
+applied 9 update(s); backup: D:\RAG\RAG_PFE\backend\data\reclassify\filiere_20261209T192017Z.json
+
+current distribution:
+  UNKNOWN   40
+  GEE       24
+  IATD      23
+  GI-ILSI   8
+  GMP       2
+  CIVIL     1
+  GIP       1
+  GME       1
+  GED       1

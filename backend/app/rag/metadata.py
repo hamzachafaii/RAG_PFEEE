@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 FILIERES: tuple[str, ...] = (
     "IATD",
@@ -15,12 +16,87 @@ FILIERES: tuple[str, ...] = (
     "GMP",
     "GMS",
     "GM-CISM",
+    "UNKNOWN",
 )
-DEFAULT_FILIERE = "GI-ILSI"
+DEFAULT_FILIERE = "UNKNOWN"
 MIN_YEAR = 1900
 MAX_YEAR = 2100
 
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+
+# A filière code printed on a cover page. Codes are the strongest signal.
+_CODE_RE = re.compile(
+    r"\b(IATD|GED|CIVIL|GEE|GIP|GI[-\s]?ILSI|GME|GMP|GMS|GM[-\s]?CISM)\b",
+    re.IGNORECASE,
+)
+
+# Full names as they appear on a cover page. Specific multi-word names are
+# checked first; a generic word is only used when no specific name matched
+# (so "Génie Mécanique et Productique" does not also hit "Productique").
+_DECLARED_PHRASES: tuple[tuple[str, str], ...] = (
+    ("conception et industrialisation des systemes mecaniques", "GM-CISM"),
+    ("genie mecanique et productique", "GMP"),
+    ("genie mecanique et structures", "GMS"),
+    ("mecanique energetique", "GME"),
+    ("genie electro-mecanique", "GED"),
+    ("electro-mecanique", "GED"),
+    ("digitalisation industrielle", "GED"),
+    ("genie electrique et electronique", "GEE"),
+    ("genie electrique", "GEE"),
+    ("genie civil", "CIVIL"),
+    ("intelligence artificielle", "IATD"),
+    ("technologie de donnees", "IATD"),
+    ("ingenierie logicielle", "GI-ILSI"),
+    ("systemes d'information", "GI-ILSI"),
+    ("genie industriel", "GIP"),
+)
+_GENERIC_PHRASES: tuple[tuple[str, str], ...] = (
+    ("productique", "GIP"),
+)
+
+
+def _fold(text: str) -> str:
+    """Lowercase and strip accents so cover-page names match reliably."""
+    normalized = unicodedata.normalize("NFKD", text or "")
+    ascii_text = "".join(
+        char for char in normalized if not unicodedata.combining(char)
+    )
+    return re.sub(r"\s+", " ", ascii_text.casefold())
+
+
+def _normalize_code(code: str) -> str:
+    return re.sub(r"\s+", "-", code.upper())
+
+
+def declared_filiere(text: str) -> str | None:
+    """Return the filière explicitly printed in the text, if unambiguous.
+
+    Used before the Jev classifier: a cover page that says "Filière : Génie
+    Civil" should not depend on a model. Returns ``None`` when nothing is
+    declared or when several different filières are mentioned.
+    """
+    if not text:
+        return None
+
+    codes = {
+        _normalize_code(match.group(1)) for match in _CODE_RE.finditer(text)
+    }
+    if len(codes) == 1:
+        return next(iter(codes))
+    if len(codes) > 1:
+        return None
+
+    folded = _fold(text)
+    specific = {code for phrase, code in _DECLARED_PHRASES if phrase in folded}
+    if len(specific) == 1:
+        return next(iter(specific))
+    if len(specific) > 1:
+        return None
+
+    generic = {code for phrase, code in _GENERIC_PHRASES if phrase in folded}
+    if len(generic) == 1:
+        return next(iter(generic))
+    return None
 
 
 def as_str(value) -> str:

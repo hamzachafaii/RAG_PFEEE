@@ -11,6 +11,7 @@ import {
 import {
   deleteIngestedDocument,
   downloadDocumentFile,
+  getDocument,
   getIngestionStatus,
   listDocuments,
   reindexDocument,
@@ -22,6 +23,7 @@ import {
 } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import AdminShell from '../components/AdminShell'
+import WelcomeBanner from '../components/WelcomeBanner'
 import {
   Field,
   GhostButton,
@@ -39,6 +41,8 @@ import {
   STATUS_STYLES,
 } from '../constants'
 import { formatBytes } from '../utils/format'
+import DocumentDetail from '../components/DocumentDetail'
+import heroImage from '../assets/hero-campus.jpg'
 
 const EMPTY_DOCUMENT = {
   name: '',
@@ -54,7 +58,7 @@ const EMPTY_DOCUMENT = {
 }
 
 export default function DocumentsPage({ onNavigate }) {
-  const { token, logout } = useAuth()
+  const { token, user, logout } = useAuth()
   const navigate = useNavigate()
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -69,6 +73,8 @@ export default function DocumentsPage({ onNavigate }) {
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [processing, setProcessing] = useState(() => new Set())
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [detailRow, setDetailRow] = useState(null)
 
   const aliveRef = useRef(true)
 
@@ -89,28 +95,22 @@ export default function DocumentsPage({ onNavigate }) {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    const timer = setTimeout(() => {
-      listDocuments(token, query)
-        .then((data) => {
-          if (!alive) return
-          setRows(data)
-          setError('')
-        })
-        .catch((err) => {
-          if (!alive || handleUnauthorized(err)) return
-          setError(err.message || 'Le chargement a échoué.')
-        })
-        .finally(() => {
-          if (alive) setLoading(false)
-        })
-    }, 250)
-
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
+    listDocuments(token)
+      .then((data) => {
+        if (!alive) return
+        setRows(data)
+        setError('')
+      })
+      .catch((err) => {
+        if (!alive || handleUnauthorized(err)) return
+        setError(err.message || 'Le chargement a échoué.')
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, version, token])
+  }, [version, token])
 
   function openCreate() {
     setForm({ ...EMPTY_DOCUMENT, files: [] })
@@ -158,6 +158,24 @@ export default function DocumentsPage({ onNavigate }) {
     })
   }
 
+  // Refresh a single row after its ingestion finishes, instead of reloading the
+  // whole list (which would unmount the table and re-render every other row,
+  // including documents still "en attente").
+  async function refreshRow(documentId) {
+    try {
+      const fresh = await getDocument(token, documentId)
+      if (!aliveRef.current) return
+      setRows((previous) =>
+        previous.map((row) =>
+          row.id === documentId ? { ...row, ...fresh } : row,
+        ),
+      )
+    } catch (err) {
+      if (!aliveRef.current) return
+      handleUnauthorized(err)
+    }
+  }
+
   async function followIngestion(documentId) {
     markProcessing(documentId, true)
     for (let attempt = 0; attempt < 160; attempt += 1) {
@@ -199,7 +217,8 @@ export default function DocumentsPage({ onNavigate }) {
           )
           return
         }
-        setVersion((value) => value + 1)
+        // Update only this document's row with the final (auto-filled) metadata.
+        await refreshRow(documentId)
         return
       }
     }
@@ -262,7 +281,23 @@ export default function DocumentsPage({ onNavigate }) {
           const ids = result?.ids ?? []
           const rejected = result?.rejected ?? []
           setModal(null)
-          setVersion((value) => value + 1)
+
+          // Add only the newly created rows (newest first, like the API order)
+          // instead of reloading and re-rendering the whole list.
+          const created = (
+            await Promise.all(
+              ids.map((id) => getDocument(token, id).catch(() => null)),
+            )
+          ).filter(Boolean)
+          if (aliveRef.current && created.length) {
+            setRows((previous) => {
+              const existing = new Set(previous.map((row) => row.id))
+              const fresh = created
+                .filter((doc) => !existing.has(doc.id))
+                .sort((a, b) => b.id - a.id)
+              return [...fresh, ...previous]
+            })
+          }
 
           if (rejected.length) {
             setError(
@@ -394,6 +429,26 @@ export default function DocumentsPage({ onNavigate }) {
     }
   }
 
+  function openDetail(row) {
+    setDetailRow(row)
+    setTimeout(() => setDetailOpen(true), 20)
+  }
+
+  function closeDetail() {
+    setDetailOpen(false)
+    setTimeout(() => setDetailRow(null), 300)
+  }
+
+  async function handleViewFile(row) {
+    try {
+      const blob = await downloadDocumentFile(token, row.id)
+      window.open(URL.createObjectURL(blob), '_blank')
+    } catch (err) {
+      if (handleUnauthorized(err)) return
+      setError(err.message || 'Impossible de télécharger le PDF.')
+    }
+  }
+
   const documentCreating = modal?.mode === 'create'
   const selectedFiles = form.files ?? []
   const bulkAdd = documentCreating && selectedFiles.length > 1
@@ -402,9 +457,22 @@ export default function DocumentsPage({ onNavigate }) {
   const showMetadataFields =
     modal && (!documentCreating || metadataMode === 'manual')
 
-  const summary = rows.length
-    ? `Affichage de 1 à ${rows.length} sur ${rows.length} document${
-        rows.length > 1 ? 's' : ''
+  const needle = query.trim().toLowerCase()
+  const filteredRows = needle
+    ? rows.filter(row =>
+        [row.name, row.author, row.encadrant, row.filiere]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(needle),
+      )
+    : rows
+
+  const tableSummary = filteredRows.length
+
+  const summary = tableSummary
+    ? `Affichage de 1 à ${tableSummary} sur ${tableSummary} document${
+        tableSummary > 1 ? 's' : ''
       }`
     : 'Aucun document'
 
@@ -413,12 +481,19 @@ export default function DocumentsPage({ onNavigate }) {
       <AdminShell
         view="documents"
         onNavigate={onNavigate}
-        title="Administration"
-        subtitle="Gestion des documents universitaires"
+        title="Documents"
+        subtitle="Corpus des mémoires et rapports"
         HeaderIcon={FileText}
-        searchPlaceholder="Rechercher un document, un auteur…"
-        query={query}
-        onQueryChange={setQuery}
+        hero={
+          <WelcomeBanner
+            name={user?.name || 'Mesned'}
+            imageUrl={heroImage}
+            subtitle="Gérez le corpus documentaire : ajoutez des PDF, suivez l'indexation et mettez à jour les métadonnées."
+            searchValue={query}
+            onSearchChange={setQuery}
+            searchPlaceholder="Rechercher un document, un auteur…"
+          />
+        }
         action={
           <PrimaryButton onClick={openCreate}>
             <FilePlus className="h-3.5 w-3.5" /> Ajouter un document
@@ -432,7 +507,7 @@ export default function DocumentsPage({ onNavigate }) {
         onOpenSidebar={() => setSidebarOpen(true)}
         onCloseSidebar={() => setSidebarOpen(false)}
       >
-        {!loading && rows.length === 0 ? (
+        {!loading && filteredRows.length === 0 ? (
           <div className="px-4 py-14 text-center text-xs text-slate-500">
             {query
               ? 'Aucun résultat pour cette recherche.'
@@ -440,27 +515,43 @@ export default function DocumentsPage({ onNavigate }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-left text-xs">
+            <style>{`
+              @keyframes doc-row-in {
+                from { opacity: 0; transform: translateY(-4px); }
+                to { opacity: 1; transform: translateY(0); }
+              }
+              .doc-row-enter { animation: doc-row-in 0.25s ease-out; }
+            `}</style>
+            <table className="w-full table-fixed text-left text-xs">
+              <colgroup>
+                <col className="w-[30%]" />
+                <col className="w-[18%]" />
+                <col className="w-[10%]" />
+                <col className="w-[12%]" />
+                <col className="w-[6%]" />
+                <col className="w-[10%]" />
+                <col className="w-[14%]" />
+              </colgroup>
               <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-2.5 font-semibold">Document</th>
-                  <th className="px-4 py-2.5 font-semibold">Auteur</th>
-                  <th className="px-4 py-2.5 font-semibold">Filière</th>
-                  <th className="px-4 py-2.5 font-semibold">Encadrant</th>
-                  <th className="px-4 py-2.5 font-semibold">Année</th>
-                  <th className="px-4 py-2.5 font-semibold">Statut</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                  <th className="px-4 py-3 font-semibold">Document</th>
+                  <th className="px-4 py-3 font-semibold">Auteur</th>
+                  <th className="px-4 py-3 font-semibold">Filière</th>
+                  <th className="px-4 py-3 font-semibold">Encadrant</th>
+                  <th className="px-4 py-3 font-semibold">Année</th>
+                  <th className="px-4 py-3 font-semibold">Statut</th>
+                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                  <tr key={row.id} className="transition hover:bg-slate-50/70">
-                    <td className="px-4 py-2.5">
+                {filteredRows.map((row) => (
+                  <tr key={row.id} className="doc-row-enter cursor-pointer transition hover:bg-slate-50/70" onClick={() => openDetail(row)}>
+                    <td className="px-4 py-3 overflow-hidden">
                       <div className="flex items-start gap-2">
                         <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />
                         <div className="min-w-0">
                           <p
-                            className="max-w-[320px] truncate font-medium text-slate-900"
+                            className="truncate font-medium text-slate-900"
                             title={row.name}
                           >
                             {row.name}
@@ -486,16 +577,16 @@ export default function DocumentsPage({ onNavigate }) {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-2.5">
-                      <p className="text-slate-700">{row.author}</p>
+                    <td className="px-4 py-3 truncate">
+                      <p className="text-slate-700 truncate">{row.author}</p>
                       {row.company && (
-                        <p className="text-[10px] text-slate-400">{row.company}</p>
+                        <p className="truncate text-[10px] text-slate-400">{row.company}</p>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{row.filiere}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{row.encadrant}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{row.year}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="px-4 py-3 truncate text-slate-600">{row.filiere}</td>
+                    <td className="px-4 py-3 truncate text-slate-600">{row.encadrant}</td>
+                    <td className="px-4 py-3 truncate text-slate-600">{row.year}</td>
+                    <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">
                         <span
                           className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${
@@ -510,7 +601,7 @@ export default function DocumentsPage({ onNavigate }) {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-3">
                       <div className="flex justify-end gap-1.5">
                         {row.file_name && (
                           <IconButton
@@ -556,6 +647,44 @@ export default function DocumentsPage({ onNavigate }) {
           </div>
         )}
       </AdminShell>
+
+      {detailRow && (
+        <div
+          className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 pt-12 pb-8 transition-all duration-300 ease-out ${
+            detailOpen ? 'opacity-100' : 'opacity-0'
+          }`}
+          onClick={closeDetail}
+        >
+          <div
+            className={`w-full max-w-3xl transition-all duration-300 ease-out ${
+              detailOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DocumentDetail
+              title={detailRow.name}
+              updatedAt={
+                detailRow.uploaded_at
+                  ? (detailRow.uploaded_at).split('T')[0]
+                  : '—'
+              }
+              size={
+                detailRow.file_size
+                  ? formatBytes(detailRow.file_size)
+                  : '—'
+              }
+              tags={[detailRow.filiere]}
+              author={detailRow.author || '—'}
+              supervisor={detailRow.encadrant || '—'}
+              contentPreview=""
+              contentDetail=""
+              onBack={closeDetail}
+              onDownload={() => handleDownload(detailRow)}
+              onView={() => handleViewFile(detailRow)}
+            />
+          </div>
+        </div>
+      )}
 
       {modal && (
         <Modal

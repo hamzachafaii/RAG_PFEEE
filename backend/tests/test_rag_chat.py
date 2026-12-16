@@ -3,6 +3,7 @@
 from app.rag.chat import (
     CHAT_SYSTEM_PROMPT,
     NO_CONTEXT_ANSWER,
+    NO_CONTEXT_BILINGUAL,
     build_chat_messages,
     generate_answer,
 )
@@ -56,7 +57,12 @@ def test_generate_answer_uses_provider_and_falls_back_without_context():
     answer = generate_answer(llm, "Question?", [RESULT], [])
     assert "Fake LLM answer" in answer
 
-    assert generate_answer(llm, "Question?", [], []) == NO_CONTEXT_ANSWER
+    assert generate_answer(llm, "Question?", [], []) == NO_CONTEXT_BILINGUAL
+
+    assert (
+        generate_answer(llm, "Quelle est la réponse ?", [], [])
+        == NO_CONTEXT_ANSWER
+    )
 
 
 def test_history_is_bounded():

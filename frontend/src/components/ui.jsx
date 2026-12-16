@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import {
-  GraduationCap,
   LogOut,
   TriangleAlert,
   X,
@@ -11,16 +10,16 @@ import { initials } from '../utils/format'
 
 export function Logo({ large = false, light = false }) {
   return (
-    <div className={`flex items-center gap-2 ${light ? 'text-white' : 'text-indigo-950'}`}>
-      <span
-        className={`flex items-center justify-center rounded-lg ${
-          light ? 'bg-white/10 ring-1 ring-white/20' : 'bg-indigo-50'
-        } ${large ? 'h-10 w-10' : 'h-7 w-7'}`}
-      >
-        <GraduationCap
-          className={`${light ? 'text-white' : 'text-indigo-700'} ${large ? 'h-6 w-6' : 'h-4 w-4'}`}
-        />
-      </span>
+    <div
+      className={`logo-rise flex items-center gap-2 ${
+        light ? 'text-white' : 'text-indigo-950'
+      }`}
+    >
+      <img
+        src="/ensam-mark.png"
+        alt="ENSAM"
+        className={`${large ? 'h-9' : 'h-7'} w-auto shrink-0 object-contain`}
+      />
       <span className="leading-tight">
         <span
           className={`block font-bold tracking-tight ${
